@@ -76,6 +76,40 @@ root) and use the resulting URL. Paste your fragments (FASTA, in assembly order,
 strand), pick the enzyme, and click **Design primers**. A built-in example loads on first
 visit.
 
+## Reusing primers across plasmid variants
+
+If you build several versions of the same plasmid that share most fragments, switch
+**Mode** to **"Multiple variants"** and paste each version, separated by a line starting
+with `#` (the variant name):
+
+```
+# WT
+>F1
+...
+>F2
+...
+# Variant_A
+>F1
+...
+>F2_A
+...
+```
+
+The tool treats the **junction** (not the fragment) as the unit of reuse. It collects the
+distinct junctions across all variants — a junction being shared when its overlap sequence
+is identical — and assigns **one overhang per junction, once, globally**, so that:
+
+- a junction shared between variants carries the **same overhang everywhere**, and any
+  primer whose entire annealing region falls in shared sequence is **identical and reused**;
+- overhangs that co-occur within a variant are kept mutually high-fidelity, and selection
+  maximizes the **worst variant's** set fidelity (so every version assembles cleanly).
+
+The output is a **deduplicated primer set** with a "Used in" column showing which variants
+each primer serves, plus per-variant fidelity and a shared-vs-unique junction table. This
+is the MoClo positional-socket idea made scarless: each junction's overhang defines a
+"socket," and any part built to that socket drops into any variant that uses it. Keep
+junction boundaries in regions conserved across variants so shared overhangs stay scarless.
+
 ## Regenerating the data
 
 The committed `gg_fidelity_data.json` is derived from published supplementary datasets.

@@ -179,7 +179,14 @@ pre.csv{background:var(--surface-2);border:1px solid var(--border);border-radius
 
   <div class="card">
     <h2><span class="step">1</span>Fragment sequences</h2>
-    <p class="sub">Paste fragments in assembly order, same strand, each carrying its ~50&nbsp;bp overlap with its neighbors. FASTA, or blank-line-separated sequences. For a circular plasmid, the last fragment overlaps back to the first.</p>
+    <div class="field" style="max-width:340px;margin-bottom:12px">
+      <label for="mode">Mode</label>
+      <select id="mode">
+        <option value="single" selected>Single assembly</option>
+        <option value="multi">Multiple variants (reuse primers)</option>
+      </select>
+    </div>
+    <p class="sub" id="modeHint">Paste fragments in assembly order, same strand, each carrying its ~50&nbsp;bp overlap with its neighbors. FASTA, or blank-line-separated sequences. For a circular plasmid, the last fragment overlaps back to the first.</p>
     <textarea id="seqIn" spellcheck="false" placeholder=">Fragment_1&#10;ATGC...&#10;&#10;>Fragment_2&#10;...">
 </textarea>
     <div class="actions">
@@ -534,10 +541,53 @@ function scanSites(seq,site){
   return hits.sort((a,b)=>a.pos-b.pos);
 }
 
-/* ---------- main ---------- */
+/* ---------- per-variant helpers (shared by single + multi mode) ---------- */
+function detectJunctions(frags,circular,minOv,maxLen,L){
+  const nJx = circular ? frags.length : frags.length-1;
+  const junctions=[];
+  for(let i=0;i<nJx;i++){
+    const a=frags[i], b=frags[(i+1)%frags.length];
+    const ov=findOverlap(a.seq,b.seq,minOv,Math.max(60,maxLen+L+10));
+    junctions.push({up:i,down:(i+1)%frags.length,ovLen:ov,ovSeq:ov?a.seq.slice(a.seq.length-ov):""});
+  }
+  return junctions;
+}
+function buildPrimersForVariant(frags,junctions,circular,enz,pad,minLen,maxLen,naM,concM,targetTm,L){
+  const primers=[];
+  for(let fi=0;fi<frags.length;fi++){
+    const f=frags[fi];
+    // FORWARD: from upstream junction (overhang at prefix of this fragment)
+    let fjx=null;
+    if(circular) fjx=junctions[(fi-1+frags.length)%frags.length];
+    else if(fi>0) fjx=junctions[fi-1];
+    if(fjx){
+      const a=annealLength(f.seq,fjx.t,+1,L,minLen,maxLen,naM,concM,targetTm);
+      const p=buildPrimer(pad,enz,a.template,L);
+      primers.push({name:f.name+"_F",dir:"Fwd",...p,tm:tm(a.template,naM,concM),oh:fjx.oh,short:a.len<minLen});
+    }else{
+      const a=annealLength(f.seq,0,+1,0,minLen,maxLen,naM,concM,targetTm);
+      primers.push({name:f.name+"_F",dir:"Fwd (terminus)",full:a.template,parts:[{cls:"s-ann",s:a.template}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
+    }
+    // REVERSE: from downstream junction (overhang at suffix of this fragment)
+    let rjx=null;
+    if(circular) rjx=junctions[fi];
+    else if(fi<frags.length-1) rjx=junctions[fi];
+    if(rjx){
+      const fusionEnd=(f.seq.length-rjx.ovLen)+rjx.t+L-1;
+      const a=annealLength(f.seq,fusionEnd,-1,L,minLen,maxLen,naM,concM,targetTm);
+      const p=buildPrimer(pad,enz,rc(a.template),L);
+      primers.push({name:f.name+"_R",dir:"Rev",...p,tm:tm(a.template,naM,concM),oh:rc(rjx.oh),short:a.len<minLen});
+    }else{
+      const a=annealLength(f.seq,f.seq.length-1,-1,0,minLen,maxLen,naM,concM,targetTm);
+      primers.push({name:f.name+"_R",dir:"Rev (terminus)",full:rc(a.template),parts:[{cls:"s-ann",s:rc(a.template)}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
+    }
+  }
+  return {primers};
+}
+
+/* ---------- single-assembly main ---------- */
 function design(){
   const frags=parseInput(el("seqIn").value);
-  const resEl=el("results");
   if(frags.length<2){return showError("Enter at least two fragments.");}
   const enzName=el("enzyme").value, enz=ENZYMES[enzName], L=enz.ovh;
   ACTIVE_DS=resolveDataset(enzName,L,el("fidDataset").value);
@@ -547,14 +597,7 @@ function design(){
   const naM=(+el("naConc").value)/1000, concM=(+el("primerConc").value)/1e9;
   const targetTm=+el("targetTm").value;
 
-  // junctions: pairs (i -> i+1); circular adds (n-1 -> 0)
-  const nJx = circular ? frags.length : frags.length-1;
-  const junctions=[];
-  for(let i=0;i<nJx;i++){
-    const a=frags[i], b=frags[(i+1)%frags.length];
-    const ov=findOverlap(a.seq,b.seq,minOv,Math.max(60,maxLen+L+10));
-    junctions.push({up:i,down:(i+1)%frags.length,ovLen:ov,ovSeq:ov?a.seq.slice(a.seq.length-ov):""});
-  }
+  const junctions=detectJunctions(frags,circular,minOv,maxLen,L);
   const badOv=junctions.filter(j=>j.ovLen<minOv);
   if(badOv.length){
     const rows=junctions.map(j=>`<tr><td>${frags[j.up].name} → ${frags[j.down].name}</td><td class="num">${j.ovLen||"none"}</td></tr>`).join("");
@@ -569,51 +612,8 @@ function design(){
   const fidInfo=computeSetFidelity(junctions.map(j=>j.oh),L);
   junctions.forEach((j,i)=>{j.fid=fidInfo.per[i];});
 
-  // primers per fragment
-  const primers=[]; // {name,dir,parts,full,len,tm,oh,warnShort}
-  const warnings=[];
-  for(let fi=0;fi<frags.length;fi++){
-    const f=frags[fi];
-    // FORWARD primer: from upstream junction (prev -> fi), overhang at prefix of this fragment
-    let fjx=null;
-    if(circular) fjx=junctions[(fi-1+frags.length)%frags.length];
-    else if(fi>0) fjx=junctions[fi-1];
-    if(fjx){
-      const t=fjx.t; // overlap is prefix of this fragment
-      const a=annealLength(f.seq,t,+1,L,minLen,maxLen,naM,concM,targetTm);
-      const p=buildPrimer(pad,enz,a.template,L);
-      const t_m=tm(a.template,naM,concM);
-      primers.push({name:f.name+"_F",dir:"Fwd",...p,tm:t_m,oh:fjx.oh,short:a.len<minLen});
-      if(a.template.slice(0,L)!==fjx.oh)warnings.push("internal: fwd overhang mismatch at "+f.name);
-    }else{
-      // linear terminus: plain annealing primer (no GG site)
-      const a=annealLength(f.seq,0,+1,0,minLen,maxLen,naM,concM,targetTm);
-      primers.push({name:f.name+"_F",dir:"Fwd (terminus)",full:a.template,parts:[{cls:"s-ann",s:a.template}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
-    }
-    // REVERSE primer: from downstream junction (fi -> next), overhang at suffix of this fragment
-    let rjx=null;
-    if(circular) rjx=junctions[fi];
-    else if(fi<frags.length-1) rjx=junctions[fi];
-    if(rjx){
-      const ovStartInFrag=f.seq.length-rjx.ovLen; // overlap start within this fragment
-      const fusionStart=ovStartInFrag+rjx.t;      // abs start of overhang in this fragment (top strand)
-      const fusionEnd=fusionStart+L-1;            // inclusive
-      const a=annealLength(f.seq,fusionEnd,-1,L,minLen,maxLen,naM,concM,targetTm); // extend left from fusionEnd
-      const templateTop=a.template;               // top-strand segment, overhang at its 3' end
-      const annRC=rc(templateTop);                // reverse primer anneals as revcomp
-      const p=buildPrimer(pad,enz,annRC,L);
-      primers.push({name:f.name+"_R",dir:"Rev",...p,tm:tm(templateTop,naM,concM),oh:rc(rjx.oh),short:a.len<minLen});
-      if(annRC.slice(0,L)!==rc(rjx.oh))warnings.push("internal: rev overhang mismatch at "+f.name);
-    }else{
-      const seg=f.seq.slice(Math.max(0,f.seq.length-maxLen));
-      const a=annealLength(f.seq,f.seq.length-1,-1,0,minLen,maxLen,naM,concM,targetTm);
-      primers.push({name:f.name+"_R",dir:"Rev (terminus)",full:rc(a.template),parts:[{cls:"s-ann",s:rc(a.template)}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
-    }
-  }
-
-  // internal site scan
+  const {primers}=buildPrimersForVariant(frags,junctions,circular,enz,pad,minLen,maxLen,naM,concM,targetTm,L);
   const siteHits=frags.map(f=>({name:f.name,hits:scanSites(f.seq,enz.site)})).filter(x=>x.hits.length);
-
   render({frags,enz,enzName,L,circular,junctions,primers,siteHits,minDist:sel.minDist,setFid:fidInfo.setFid,fidSource:fidInfo.source,fidLabel:fidInfo.label,naM,concM,targetTm});
 }
 
@@ -714,6 +714,156 @@ function showError(msg,extra){
   resEl.classList.add("show");resEl.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
+/* ---------- multi-variant (part library) mode ----------
+   One overhang is assigned per UNIQUE junction (keyed by overlap sequence) across all
+   variants, so a junction shared between variants carries the same overhang everywhere
+   and its primers are identical (reusable). Overhangs that co-occur in a variant must be
+   compatible; selection maximizes the worst variant's set fidelity. */
+function parseVariants(text){
+  const lines=text.replace(/\r/g,"").split("\n");
+  const groups=[];let cur=null;
+  for(const ln of lines){
+    if(/^#/.test(ln)){cur={name:ln.replace(/^#+\s*/,"").trim()||("Variant "+(groups.length+1)),text:""};groups.push(cur);}
+    else{if(!cur){cur={name:"Variant 1",text:""};groups.push(cur);}cur.text+=ln+"\n";}
+  }
+  return groups.map(g=>({name:g.name,frags:parseInput(g.text)})).filter(v=>v.frags.length);
+}
+function selectOverhangsMulti(keys,variants,L){
+  const n=keys.length;
+  const pools=keys.map(o=>{let p=buildPool(o,L,false);if(!p.length)p=buildPool(o,L,true);return p;});
+  const empty=pools.findIndex(p=>!p.length);
+  if(empty>=0)return {error:'a junction (overlap "'+keys[empty].slice(0,10)+'…") has no usable fusion site'};
+  const conflict=keys.map(()=>new Set());
+  variants.forEach(vk=>{for(let i=0;i<vk.length;i++)for(let j=i+1;j<vk.length;j++)if(vk[i]!==vk[j]){conflict[vk[i]].add(vk[j]);conflict[vk[j]].add(vk[i]);}});
+  let best=null,bestMin=-1,bestMean=-1;
+  for(let r=0;r<700;r++){
+    const order=[...Array(n).keys()].sort((a,b)=>pools[a].length-pools[b].length);
+    if(r>0)shuffle(order);
+    const chosen=new Array(n).fill(null);let ok=true;
+    for(const k of order){
+      const conf=[...conflict[k]].map(m=>chosen[m]).filter(Boolean);
+      const valid=pools[k].filter(c=>conf.every(o=>o.S!==c.S&&rc(o.S)!==c.S));
+      if(!valid.length){ok=false;break;}
+      shuffle(valid);let pick=null,ps=-Infinity;
+      for(const c of valid){
+        let cross=0;for(const o of conf)cross+=pairProp(c.S,o.S,L)+pairProp(c.S,rc(o.S),L)+pairProp(o.S,c.S,L)+pairProp(o.S,rc(c.S),L);
+        const score=-cross*100+(1-Math.abs(gcFrac(c.S)-0.5));
+        if(score>ps){ps=score;pick=c;}
+      }
+      chosen[k]=pick;
+    }
+    if(!ok)continue;
+    let mn=1,sm=0;
+    variants.forEach(vk=>{const f=computeSetFidelity(vk.map(i=>chosen[i].S),L).setFid;mn=Math.min(mn,f);sm+=f;});
+    const mean=sm/variants.length;
+    if(mn>bestMin||(mn===bestMin&&mean>bestMean)){bestMin=mn;bestMean=mean;best=chosen.slice();}
+    if(bestMin>=0.999)break;
+  }
+  if(!best)return {error:"could not assign compatible overhangs across all variants — too many distinct junctions with similar overlaps. Try fewer variants at once, a longer min overlap, or a 4-base enzyme."};
+  return {chosen:best,minFid:bestMin};
+}
+function designMulti(){
+  const variants=parseVariants(el("seqIn").value);
+  if(!variants.length)return showError('No variants found. Separate variants with a line starting with #, e.g. "# Variant A".');
+  const bad=variants.filter(v=>v.frags.length<2);
+  if(bad.length)return showError("Each variant needs at least two fragments — check: "+bad.map(v=>v.name).join(", ")+".");
+  const enzName=el("enzyme").value, enz=ENZYMES[enzName], L=enz.ovh;
+  ACTIVE_DS=resolveDataset(enzName,L,el("fidDataset").value);
+  const circular=el("topology").value==="circular";
+  const minOv=+el("minOv").value, minLen=+el("minLen").value, maxLen=+el("maxLen").value;
+  const pad=clean(el("pad").value);
+  const naM=(+el("naConc").value)/1000, concM=(+el("primerConc").value)/1e9;
+  const targetTm=+el("targetTm").value;
+
+  for(const v of variants){
+    v.junctions=detectJunctions(v.frags,circular,minOv,maxLen,L);
+    const b=v.junctions.filter(j=>j.ovLen<minOv);
+    if(b.length)return showError(`Variant "${v.name}": no valid overlap (≥ ${minOv} bp) at ${b.length} junction(s). Check fragment order, strand, and shared ends.`);
+  }
+  // unique junctions keyed by overlap sequence (identical overlap = same junction = reusable)
+  const keyIndex={},keys=[];
+  variants.forEach(v=>{v.keyIdx=v.junctions.map(j=>{if(keyIndex[j.ovSeq]===undefined){keyIndex[j.ovSeq]=keys.length;keys.push(j.ovSeq);}return keyIndex[j.ovSeq];});});
+  const sel=selectOverhangsMulti(keys,variants.map(v=>v.keyIdx),L);
+  if(sel.error)return showError("Overhang selection failed: "+sel.error);
+  const keyOh=sel.chosen;
+  variants.forEach(v=>{
+    v.junctions.forEach((j,i)=>{const a=keyOh[v.keyIdx[i]];j.t=a.t;j.oh=a.S;});
+    const fi=computeSetFidelity(v.junctions.map(j=>j.oh),L);
+    v.fid=fi.setFid;v.fidSource=fi.source;v.fidLabel=fi.label;
+    v.primers=buildPrimersForVariant(v.frags,v.junctions,circular,enz,pad,minLen,maxLen,naM,concM,targetTm,L).primers;
+    v.siteHits=v.frags.map(f=>({name:f.name,hits:scanSites(f.seq,enz.site)})).filter(x=>x.hits.length);
+  });
+  const keyUse=keys.map((k,i)=>({oh:keyOh[i].S,len:k.length,variants:[]}));
+  variants.forEach(v=>v.keyIdx.forEach(ki=>keyUse[ki].variants.push(v.name)));
+  // deduplicate primers across variants by full sequence
+  const uniq=new Map();
+  variants.forEach(v=>v.primers.forEach(p=>{
+    if(!uniq.has(p.full))uniq.set(p.full,{name:p.name,dir:p.dir,full:p.full,parts:p.parts,len:p.len,tm:p.tm,oh:p.oh,uses:[]});
+    uniq.get(p.full).uses.push(v.name);
+  }));
+  const uniqPrimers=[...uniq.values()];
+  const totalPrimers=variants.reduce((s,v)=>s+v.primers.length,0);
+  renderMulti({variants,enz,enzName,L,keyUse,uniqPrimers,totalPrimers,minFid:sel.minFid});
+}
+function renderMulti(d){
+  const {variants,enz,enzName,keyUse,uniqPrimers,totalPrimers,minFid}=d;
+  const fClass=fidClassFor(minFid),fPct=(minFid*100).toFixed(1);
+  const shared=keyUse.filter(k=>new Set(k.variants).size>1).length;
+  const reuseSaved=totalPrimers-uniqPrimers.length;
+  const anySite=variants.some(v=>v.siteHits.length);
+  const lbl=variants[0]?variants[0].fidLabel:"";
+  const emp=variants[0]&&variants[0].fidSource==="empirical";
+
+  let html=`<div class="summary">
+    <div class="stat"><div class="k">Variants</div><div class="v tabnum">${variants.length}</div></div>
+    <div class="stat"><div class="k">Unique junctions</div><div class="v tabnum">${keyUse.length} <small>${shared} shared</small></div></div>
+    <div class="stat"><div class="k">Unique primers</div><div class="v tabnum">${uniqPrimers.length}<small> / ${totalPrimers}</small></div></div>
+    <div class="stat"><div class="k">Saved by reuse</div><div class="v tabnum">${reuseSaved}</div></div>
+    <div class="stat"><div class="k">Min set fidelity</div><div class="v tabnum" style="color:var(--${fClass})">${fPct}%<small> worst variant</small></div></div>
+  </div>`;
+  html+=`<p class="src-note">Fidelity dataset: <b>${lbl}</b> — ${emp?`measured T4 ligase data (Potapov 2018 / Pryor 2020).`:`mismatch-penalty model (empirical data not loaded).`} Overhangs are assigned once across all variants, so shared junctions use the same overhang everywhere and their primers are reused.</p>`;
+
+  if(minFid<0.90)html+=`<div class="alert ${minFid<0.75?'crit':'warn'}"><b>Fidelity ${fidWordFor(minFid)} (${fPct}%).</b> The weakest variant has overhangs that may mis-ligate — adjust boundaries there or use a 4-base enzyme.</div>`;
+  if(anySite){const items=variants.flatMap(v=>v.siteHits.map(s=>`${v.name}/${s.name}`)).join("; ");
+    html+=`<div class="alert crit"><b>Internal ${enzName} sites.</b> <code>${enz.site}</code> occurs in: ${items}. These will be cut during assembly — domesticate or switch enzyme.</div>`;}
+  if(!anySite&&minFid>=0.90)html+=`<div class="alert ok"><b>Looks clean.</b> Every variant assembles at ≥ ${fPct}% predicted fidelity from one shared overhang set; ${reuseSaved} of ${totalPrimers} primers are reused across variants (order ${uniqPrimers.length}).</div>`;
+
+  html+=`<div class="sec-title"><h3>Variants</h3></div><div class="tbl-wrap"><table>
+    <thead><tr><th>Variant</th><th>Fragments</th><th>Junctions</th><th>Set fidelity</th></tr></thead><tbody>`;
+  variants.forEach(v=>{html+=`<tr><td style="font-weight:600">${v.name}</td><td class="num">${v.frags.length}</td><td class="num">${v.junctions.length}</td><td class="num" style="color:var(--${fidClassFor(v.fid)});font-weight:600">${(v.fid*100).toFixed(1)}%</td></tr>`;});
+  html+=`</tbody></table></div>`;
+
+  html+=`<div class="sec-title"><h3>Junction overhangs</h3><span class="pill good">${keyUse.length} unique</span></div><div class="tbl-wrap"><table>
+    <thead><tr><th>Overhang 5′→3′</th><th>Overlap (bp)</th><th>Reuse</th><th>Variants</th></tr></thead><tbody>`;
+  keyUse.forEach(k=>{const vs=[...new Set(k.variants)];
+    html+=`<tr><td><span class="oh-cell">${k.oh}</span></td><td class="num">${k.len}</td><td class="num">${vs.length>1?`<span class="pill good">shared ×${vs.length}</span>`:"1"}</td><td>${vs.join(", ")}</td></tr>`;});
+  html+=`</tbody></table></div>`;
+
+  html+=`<div class="sec-title"><h3>Primers (deduplicated)</h3><span class="pill good">${uniqPrimers.length} oligos</span></div>`;
+  html+=`<div class="legend">
+    <span><b class="s-rec">site</b> recognition</span><span><b class="s-spc">n</b> spacer</span>
+    <span><b class="s-ovh">overhang</b></span><span><b class="s-ann">anneal</b></span><span><b class="s-pad">pad</b> 5′ flank</span></div>`;
+  html+=`<div class="tbl-wrap"><table>
+    <thead><tr><th>Name</th><th>Dir</th><th>Sequence 5′→3′</th><th>Len</th><th>T<sub>m</sub></th><th>Overhang</th><th>Used in</th></tr></thead><tbody>`;
+  uniqPrimers.sort((a,b)=>new Set(b.uses).size-new Set(a.uses).size);
+  uniqPrimers.forEach(p=>{const vs=[...new Set(p.uses)];
+    html+=`<tr><td style="white-space:nowrap;font-weight:600">${p.name}</td>
+      <td style="white-space:nowrap;color:var(--muted)">${p.dir}</td>
+      <td class="seqcell">${spanSeq(p.parts)}</td>
+      <td class="num">${p.len}</td><td class="num">${isNaN(p.tm)?"—":p.tm.toFixed(1)}</td>
+      <td class="num">${p.oh==="—"?"—":`<span class="oh-cell">${p.oh}</span>`}</td>
+      <td>${vs.length>1?`<span class="pill good">×${vs.length}</span> `:""}${vs.join(", ")}</td></tr>`;});
+  html+=`</tbody></table></div>`;
+
+  const csv="Name,Direction,Sequence,Length,Tm,Overhang,UsedInVariants\n"+
+    uniqPrimers.map(p=>`${p.name},${p.dir},${p.full},${p.len},${isNaN(p.tm)?"":p.tm.toFixed(1)},${p.oh},${[...new Set(p.uses)].join("|")}`).join("\n");
+  html+=`<div class="sec-title"><h3>Order table (CSV)</h3><button class="ghost" id="copyCsv">Copy CSV</button></div><pre class="csv">${csv.replace(/</g,"&lt;")}</pre>`;
+
+  const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
+  el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
+  resEl.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
 /* ---------- utilities / wiring ---------- */
 function el(id){return document.getElementById(id);}
 function toast(m){const t=el("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);}
@@ -765,16 +915,35 @@ function exampleFasta(){
   const f3=C.slice(300,450)+C.slice(0,50);
   return `>Fragment_1\n${f1}\n\n>Fragment_2\n${f2}\n\n>Fragment_3\n${f3}\n`;
 }
-el("exampleBtn").onclick=()=>{el("seqIn").value=exampleFasta();toast("Example loaded (3 fragments)");};
+function exampleFastaMulti(){
+  const rnd=mulberry32(20261116);const b="ACGT";let C="";
+  for(let i=0;i<450;i++)C+=b[(rnd()*4)|0];
+  const f1=C.slice(0,200), f2=C.slice(150,350), f3=C.slice(300,450)+C.slice(0,50);
+  // Variant_A: same F1/F3, but F2's middle is mutated while its 50 bp overlaps stay identical
+  const mid=C.slice(200,300).split("");
+  for(let i=5;i<mid.length;i+=11)mid[i]=COMP[mid[i]];
+  const f2a=C.slice(150,200)+mid.join("")+C.slice(300,350);
+  return `# WT\n>F1\n${f1}\n\n>F2\n${f2}\n\n>F3\n${f3}\n\n`+
+         `# Variant_A\n>F1\n${f1}\n\n>F2_A\n${f2a}\n\n>F3\n${f3}\n`;
+}
+const SINGLE_HINT="Paste fragments in assembly order, same strand, each carrying its ~50&nbsp;bp overlap with its neighbors. FASTA, or blank-line-separated sequences. For a circular plasmid, the last fragment overlaps back to the first.";
+const MULTI_HINT='Paste each plasmid variant, separated by a line starting with <code style="font-family:var(--mono)">#</code> (the variant name). Within a variant, list its fragments in order (FASTA). Shared junctions get one overhang across all variants, so their primers are reused.';
+function isMulti(){return el("mode").value==="multi";}
+function runDesign(){isMulti()?designMulti():design();}
+function loadExample(){el("seqIn").value=isMulti()?exampleFastaMulti():exampleFasta();}
+function syncMode(){el("modeHint").innerHTML=isMulti()?MULTI_HINT:SINGLE_HINT;}
+
+el("mode").onchange=()=>{syncMode();loadExample();runDesign();};
+el("exampleBtn").onclick=()=>{loadExample();toast(isMulti()?"Example loaded (2 variants)":"Example loaded (3 fragments)");runDesign();};
 el("clearBtn").onclick=()=>{el("seqIn").value="";el("results").classList.remove("show");};
-el("runBtn").onclick=design;
+el("runBtn").onclick=runDesign;
 
 // start populated so the first view shows the tool working
-el("seqIn").value=exampleFasta();
+syncMode();loadExample();
 function loadFidelityThenDesign(){
-  if(typeof fetch==="undefined"){design();return;}
+  if(typeof fetch==="undefined"){runDesign();return;}
   fetch("gg_fidelity_data.json").then(r=>r.ok?r.json():null)
-    .then(j=>{if(j&&j.datasets)FIDDATA=j;}).catch(()=>{}).finally(()=>design());
+    .then(j=>{if(j&&j.datasets)FIDDATA=j;}).catch(()=>{}).finally(()=>runDesign());
 }
 loadFidelityThenDesign();
 </script>
