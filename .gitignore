@@ -1,0 +1,5 @@
+.DS_Store
+__pycache__/
+*.pyc
+# raw inputs fetched for data regeneration (the derived JSON is committed)
+scripts/raw/

@@ -1,0 +1,780 @@
+<title>Golden Gate Primer Designer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: a lab worksheet — input panel + options on top, generated results stacked below. */
+:root{
+  --bg:#f3f6f6; --surface:#ffffff; --surface-2:#eef3f2;
+  --fg:#10211f; --muted:#5a6b69; --faint:#8598961a;
+  --border:#dbe4e2; --border-strong:#c4d1cf;
+  --accent:#0c8f82; --accent-soft:#0c8f8218; --accent-ink:#06645b;
+  --ovh:#c2560a; --ovh-soft:#c2560a1f;
+  --good:#12855a; --good-soft:#12855a1a;
+  --warn:#b4720c; --warn-soft:#b4720c1f;
+  --crit:#c42b2b; --crit-soft:#c42b2b17;
+  --shadow:0 1px 2px #1021200f,0 8px 24px -14px #10212026;
+  --mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:"Inter",system-ui,-apple-system,sans-serif;
+  --display:"Space Grotesk","Inter",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0b1312; --surface:#111c1a; --surface-2:#16231f;
+  --fg:#e5efed; --muted:#8ba19d; --faint:#e5efed12;
+  --border:#223230; --border-strong:#304543;
+  --accent:#2bc7b5; --accent-soft:#2bc7b51f; --accent-ink:#8fe6db;
+  --ovh:#f3954b; --ovh-soft:#f3954b24;
+  --good:#3ecf8e; --good-soft:#3ecf8e1f;
+  --warn:#e7ab53; --warn-soft:#e7ab531f;
+  --crit:#f07171; --crit-soft:#f0717120;
+  --shadow:0 1px 2px #0006,0 10px 30px -16px #000;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0b1312; --surface:#111c1a; --surface-2:#16231f;
+  --fg:#e5efed; --muted:#8ba19d; --faint:#e5efed12;
+  --border:#223230; --border-strong:#304543;
+  --accent:#2bc7b5; --accent-soft:#2bc7b51f; --accent-ink:#8fe6db;
+  --ovh:#f3954b; --ovh-soft:#f3954b24;
+  --good:#3ecf8e; --good-soft:#3ecf8e1f;
+  --warn:#e7ab53; --warn-soft:#e7ab531f;
+  --crit:#f07171; --crit-soft:#f0717120;
+  --shadow:0 1px 2px #0006,0 10px 30px -16px #000;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--sans);line-height:1.5;
+  font-size:14px;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:28px 72px}
+h1,h2,h3{font-family:var(--display);margin:0;line-height:1.15;text-wrap:balance}
+a{color:var(--accent-ink)}
+.tabnum{font-variant-numeric:tabular-nums}
+
+/* header */
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}
+header h1{font-size:26px;font-weight:600;letter-spacing:-.01em}
+header p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+.theme-btn{flex:none;border:1px solid var(--border);background:var(--surface);color:var(--muted);
+  border-radius:9px;padding:7px 11px;cursor:pointer;font-size:12px;font-family:var(--sans)}
+.theme-btn:hover{color:var(--fg);border-color:var(--border-strong)}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;
+  box-shadow:var(--shadow);padding:18px}
+.card + .card{margin-top:18px}
+.card h2{font-size:15px;font-weight:600;display:flex;align-items:center;gap:9px;margin-bottom:4px}
+.card h2 .step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:7px;
+  background:var(--accent-soft);color:var(--accent-ink);font-size:12px;font-weight:600;font-family:var(--mono)}
+.sub{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+
+label{display:block;font-size:12px;font-weight:500;color:var(--muted);margin-bottom:5px;letter-spacing:.01em}
+textarea,input,select{width:100%;background:var(--surface);color:var(--fg);
+  border:1px solid var(--border);border-radius:9px;padding:9px 11px;font-family:var(--sans);font-size:13px}
+textarea{font-family:var(--mono);font-size:12.5px;line-height:1.55;resize:vertical;min-height:150px;white-space:pre;overflow:auto}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+input[type=number]{font-variant-numeric:tabular-nums}
+
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px}
+.field small{display:block;color:var(--muted);font-size:11px;margin-top:4px;font-weight:400}
+
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px;align-items:center}
+button.primary{background:var(--accent);color:#fff;border:none;border-radius:10px;
+  padding:11px 20px;font-weight:600;font-size:14px;cursor:pointer;font-family:var(--sans)}
+button.primary:hover{filter:brightness(1.06)}
+button.ghost{background:transparent;color:var(--muted);border:1px solid var(--border);
+  border-radius:10px;padding:10px 15px;font-size:13px;cursor:pointer;font-family:var(--sans)}
+button.ghost:hover{color:var(--fg);border-color:var(--border-strong)}
+
+details.adv{margin-top:6px;border-top:1px solid var(--border);padding-top:12px}
+details.adv>summary{cursor:pointer;color:var(--muted);font-size:12.5px;font-weight:500;list-style:none;display:flex;align-items:center;gap:6px}
+details.adv>summary::before{content:"▸";font-size:10px;transition:transform .15s}
+details.adv[open]>summary::before{transform:rotate(90deg)}
+details.adv .opts{margin-top:14px}
+
+/* results */
+#results{margin-top:22px;display:none}
+#results.show{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:1px;
+  background:var(--border);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:18px}
+.stat{background:var(--surface);padding:13px 15px}
+.stat .k{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.stat .v{font-size:21px;font-weight:600;font-family:var(--display);margin-top:3px;font-variant-numeric:tabular-nums}
+.stat .v small{font-size:12px;color:var(--muted);font-weight:500}
+.src-note{font-size:12px;color:var(--muted);margin:-8px 0 16px}
+.src-note b{color:var(--fg);font-weight:600}
+
+/* schematic */
+.schem{display:flex;align-items:stretch;flex-wrap:wrap;gap:8px;overflow-x:auto;padding:4px 2px 10px}
+.frag-blk{flex:none;background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-ink);
+  border-radius:9px;padding:10px 14px;min-width:92px;text-align:center}
+.frag-blk .fn{font-weight:600;font-size:13px}
+.frag-blk .fl{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+.jx{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:68px}
+.jx .arrow{color:var(--muted);font-size:14px;line-height:1}
+.jx .oh{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--ovh);
+  background:var(--ovh-soft);padding:2px 7px;border-radius:6px;letter-spacing:.04em}
+.jx .jl{font-size:10px;color:var(--muted)}
+.circ-note{font-size:11.5px;color:var(--muted);margin-top:2px}
+
+/* tables */
+.tbl-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:540px}
+th,td{text-align:left;padding:9px 13px;border-bottom:1px solid var(--border)}
+th{background:var(--surface-2);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);position:sticky;top:0}
+tr:last-child td{border-bottom:none}
+td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.seqcell{font-family:var(--mono);font-size:12.5px;word-break:break-all;line-height:1.5}
+.oh-cell{font-family:var(--mono);font-weight:600;color:var(--ovh);background:var(--ovh-soft);
+  padding:2px 6px;border-radius:5px;letter-spacing:.04em;font-size:12.5px}
+
+/* sequence color legend / spans */
+.s-pad{color:var(--muted)}
+.s-rec{color:var(--accent-ink);background:var(--accent-soft);border-radius:3px;padding:0 1px;font-weight:600}
+.s-spc{color:var(--muted);opacity:.7}
+.s-ovh{color:var(--ovh);background:var(--ovh-soft);border-radius:3px;padding:0 1px;font-weight:600}
+.s-ann{color:var(--fg)}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);margin:12px 0 2px}
+.legend span b{font-family:var(--mono);font-weight:600}
+
+/* alerts */
+.alert{border-radius:10px;padding:11px 14px;font-size:13px;margin-bottom:10px;border:1px solid}
+.alert.warn{background:var(--warn-soft);border-color:var(--warn);color:var(--fg)}
+.alert.crit{background:var(--crit-soft);border-color:var(--crit);color:var(--fg)}
+.alert.ok{background:var(--good-soft);border-color:var(--good);color:var(--fg)}
+.alert b{font-weight:600}
+.alert code{font-family:var(--mono);font-size:12px}
+
+.sec-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:24px 0 10px}
+.sec-title h3{font-size:16px;font-weight:600}
+.pill{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;font-variant-numeric:tabular-nums}
+.pill.good{background:var(--good-soft);color:var(--good)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.pill.crit{background:var(--crit-soft);color:var(--crit)}
+
+pre.csv{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;
+  font-family:var(--mono);font-size:11.5px;overflow:auto;max-height:230px;white-space:pre;margin:0}
+
+.howto{font-size:13px;color:var(--muted)}
+.howto p{margin:0 0 9px}
+.howto ol{margin:0 0 9px;padding-left:20px}
+.howto li{margin-bottom:5px}
+.howto code{font-family:var(--mono);font-size:12px;background:var(--surface-2);padding:1px 5px;border-radius:4px;color:var(--fg)}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--fg);color:var(--bg);padding:10px 18px;border-radius:10px;font-size:13px;font-weight:500;
+  opacity:0;transition:.22s;pointer-events:none;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (max-width:560px){header h1{font-size:22px}.stat .v{font-size:18px}}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Golden Gate Primer Designer</h1>
+      <p>Convert a set of Gibson fragments (with ~50&nbsp;bp overlaps) into a Golden Gate assembly. Finds each overlap, picks a unique high-fidelity fusion site inside it, and designs the Type&nbsp;IIS primers that reconstitute your plasmid scarlessly.</p>
+    </div>
+    <button class="theme-btn" id="themeBtn" title="Toggle theme">◐ Theme</button>
+  </header>
+
+  <div class="card">
+    <h2><span class="step">1</span>Fragment sequences</h2>
+    <p class="sub">Paste fragments in assembly order, same strand, each carrying its ~50&nbsp;bp overlap with its neighbors. FASTA, or blank-line-separated sequences. For a circular plasmid, the last fragment overlaps back to the first.</p>
+    <textarea id="seqIn" spellcheck="false" placeholder=">Fragment_1&#10;ATGC...&#10;&#10;>Fragment_2&#10;...">
+</textarea>
+    <div class="actions">
+      <button class="ghost" id="exampleBtn">Load example</button>
+      <button class="ghost" id="clearBtn">Clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2><span class="step">2</span>Assembly options</h2>
+    <div class="opts">
+      <div class="field">
+        <label for="enzyme">Type IIS enzyme</label>
+        <select id="enzyme"></select>
+        <small id="enzNote"></small>
+      </div>
+      <div class="field">
+        <label for="topology">Topology</label>
+        <select id="topology">
+          <option value="circular" selected>Circular (plasmid)</option>
+          <option value="linear">Linear</option>
+        </select>
+        <small>Circular closes the last fragment back to the first.</small>
+      </div>
+      <div class="field">
+        <label for="targetTm">Target annealing T<sub>m</sub> (°C)</label>
+        <input type="number" id="targetTm" value="60" min="45" max="72" step="1">
+        <small>Nearest-neighbor, on the template-binding region.</small>
+      </div>
+      <div class="field">
+        <label for="fidDataset">Fidelity dataset</label>
+        <select id="fidDataset">
+          <option value="enzyme" selected>Enzyme-specific (recommended)</option>
+          <option value="T4_18h_37C">T4 ligase · 37 °C, 18 h</option>
+          <option value="T4_01h_37C">T4 ligase · 37 °C, 1 h</option>
+          <option value="T4_18h_25C">T4 ligase · 25 °C, 18 h</option>
+          <option value="T4_01h_25C">T4 ligase · 25 °C, 1 h</option>
+        </select>
+        <small>Enzyme-specific uses BsaI/BsmBI/BbsI data where available.</small>
+      </div>
+    </div>
+    <details class="adv">
+      <summary>Advanced</summary>
+      <div class="opts">
+        <div class="field">
+          <label for="minOv">Min overlap (bp)</label>
+          <input type="number" id="minOv" value="20" min="6" max="200" step="1">
+        </div>
+        <div class="field">
+          <label for="minLen">Min anneal length</label>
+          <input type="number" id="minLen" value="18" min="10" max="40" step="1">
+        </div>
+        <div class="field">
+          <label for="maxLen">Max anneal length</label>
+          <input type="number" id="maxLen" value="30" min="16" max="50" step="1">
+        </div>
+        <div class="field">
+          <label for="pad">5′ flanking bases (pad)</label>
+          <input type="text" id="pad" value="AATT" maxlength="12">
+          <small>Extra bases 5′ of the site for efficient cutting at the end.</small>
+        </div>
+        <div class="field">
+          <label for="naConc">[Na⁺] (mM)</label>
+          <input type="number" id="naConc" value="50" min="10" max="1000" step="5">
+        </div>
+        <div class="field">
+          <label for="primerConc">Primer conc (nM)</label>
+          <input type="number" id="primerConc" value="250" min="25" max="2000" step="25">
+        </div>
+      </div>
+    </details>
+    <div class="actions">
+      <button class="primary" id="runBtn">Design primers →</button>
+    </div>
+  </div>
+
+  <div id="results"></div>
+
+  <div class="card">
+    <h2>How it works &amp; assumptions</h2>
+    <div class="howto">
+      <ol>
+        <li><b>Overlap detection.</b> For each neighboring pair, the longest suffix of one fragment that equals the prefix of the next is taken as the shared overlap (the identical region Gibson uses).</li>
+        <li><b>Fusion-site selection.</b> Every window of overhang-length inside each overlap is a candidate. Because the overhang lives in the <i>shared</i> region, both neighbors expose complementary overhangs and the junction is <b>scarless</b>. The tool chooses one overhang per junction so the set is mutually unique, non-palindromic, non-cross-reactive, and maximally divergent.</li>
+        <li><b>Fidelity (empirical).</b> Each overhang's fidelity is its correct-partner ligation count divided by the total of all its ligations to every end present in the pot (each junction's overhang <i>and</i> its reverse complement). Per-junction values multiply to the overall <b>set fidelity %</b>, and the overhang selection maximizes it. The counts are <b>measured T4 DNA ligase ligation data</b>: enzyme-specific 4-base matrices for <b>BsaI, BsmBI, and BbsI</b> (Pryor et al. 2020, 1 h/37 °C), the generic T4 4-base matrices for PaqCI/BtgZI and for any condition you pick, and the 3-base matrix for <b>SapI</b> (Potapov et al. 2018) — all four T4 conditions (25/37 °C × 1/18 h) are selectable. If the data file can't load, the tool falls back to a mismatch-penalty sequence model (labeled as such). Either way you can cross-check a set in the <a href="https://tools.neb.com/~potapov/ligase-fidelity-viewer/" target="_blank" rel="noopener">NEB Ligase Fidelity Viewer</a>.</li>
+        <li><b>Primers.</b> Each primer is <code>pad · recognition site · spacer · [overhang + annealing]</code>. The overhang bases are template-derived, so the whole annealing region binds from cycle one; T<sub>m</sub> is computed on it.</li>
+        <li><b>Internal sites.</b> Fragments are scanned on both strands for the enzyme's recognition site; any hit would be cut during assembly and is flagged (consider domesticating or switching enzyme).</li>
+      </ol>
+      <p>Enter fragments on the same strand, in order around the plasmid. Overhang length is 4&nbsp;nt for most enzymes, 3&nbsp;nt for SapI.</p>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------- Enzymes (NEB Golden Gate set). spacer/overhang in nt, 5' overhangs ---------- */
+const ENZYMES = {
+  SapI:   {site:"GCTCTTC", spacer:1, ovh:3, cut:"1/4",  aka:"LguI, PciSI"},
+  BsaI:   {site:"GGTCTC",  spacer:1, ovh:4, cut:"1/5",  aka:"Eco31I; BsaI-HFv2"},
+  BsmBI:  {site:"CGTCTC",  spacer:1, ovh:4, cut:"1/5",  aka:"Esp3I; BsmBI-v2"},
+  BbsI:   {site:"GAAGAC",  spacer:2, ovh:4, cut:"2/6",  aka:"BpiI; BbsI-HFv2"},
+  PaqCI:  {site:"CACCTGC", spacer:4, ovh:4, cut:"4/8",  aka:"AarI"},
+  BtgZI:  {site:"GCGATG",  spacer:10,ovh:4, cut:"10/14",aka:""}
+};
+
+/* ---------- sequence helpers ---------- */
+const COMP = {A:"T",T:"A",G:"C",C:"G",N:"N"};
+function rc(s){let o="";for(let i=s.length-1;i>=0;i--)o+=COMP[s[i]]||"N";return o;}
+function clean(s){return s.toUpperCase().replace(/[^ACGTN]/g,"");}
+function isPalindrome(s){return s===rc(s);}
+function isHomopolymer(s){return s.split("").every(c=>c===s[0]);}
+function gcFrac(s){let g=0;for(const c of s)if(c==="G"||c==="C")g++;return g/s.length;}
+function hamming(a,b){let d=0;for(let i=0;i<a.length;i++)if(a[i]!==b[i])d++;return d;}
+
+/* ---------- overhang fidelity model ----------
+   Predicts the chance an overhang ligates ONLY to its correct partner, competing
+   against every other single-stranded end in the pot (each junction contributes
+   its overhang o and its complement rc(o)). crossWeight(oi,oj) models the relative
+   propensity of overhang oi to ligate to end oj when annealed antiparallel:
+   oi[k] pairs with oj[L-1-k]. A perfect complement scores 1. Each mismatch multiplies
+   by a penalty, grounded in published T4-ligase trends (Potapov 2018 / Pryor 2020):
+   mismatch COUNT dominates fidelity, G·T wobble mis-ligates most, and terminal
+   mismatches are tolerated more than central ones. This is a sequence model, not the
+   raw NEB empirical matrix — confirm critical designs in NEB's Ligase Fidelity Viewer. */
+function crossWeight(oi,oj){
+  const L=oi.length;let w=1;
+  for(let k=0;k<L;k++){
+    const a=oi[k],b=oj[L-1-k];
+    if(COMP[a]===b)continue;                 // Watson-Crick match
+    const terminal=(k===0||k===L-1);
+    const posF=terminal?1.7:0.55;            // central mismatches penalized harder
+    const wob=((a==="G"&&b==="T")||(a==="T"&&b==="G"))?2.6:1; // G·T wobble tolerated
+    w*=0.10*posF*wob;
+  }
+  return w;
+}
+/* Empirical ligation data, loaded at runtime from gg_fidelity_data.json as {meta, datasets}:
+   b3_* = 3-base T4 conditions (SapI); b4_* = 4-base T4 conditions; BsaI/BsmBI/BbsI =
+   enzyme-specific 4-base (Pryor 2020, 1h/37C). Falls back to the sequence model if absent. */
+let FIDDATA=null;      // full JSON
+let ACTIVE_DS=null;    // dataset resolved for the current run (by enzyme/length/condition)
+function condLabel(c){const p=c.split("_");return (p[0]==="01h"?"1 h":"18 h")+", "+(p[1]==="37C"?"37 °C":"25 °C");}
+function prepDS(d){if(d&&!d._idx){d._idx={};d.overhangs.forEach((o,i)=>d._idx[o]=i);d._tot={};}return d;}
+function resolveDataset(enzName,L,mode){
+  if(!FIDDATA||!FIDDATA.datasets)return null;
+  const DS=FIDDATA.datasets; let d=null,label="";
+  if(L===3){
+    const cond=(mode&&mode.indexOf("T4_")===0)?mode.slice(3):"18h_37C";
+    d=DS["b3_"+cond]; label="T4 · "+condLabel(cond)+" · 3-base";
+  }else if(L===4){
+    if(mode==="enzyme"){
+      if(DS[enzName]){d=DS[enzName];label=enzName+"-specific · 1 h, 37 °C (Pryor 2020)";}
+      else{d=DS["b4_18h_37C"];label="T4 · 18 h, 37 °C (no "+enzName+"-specific data)";}
+    }else{const cond=mode.slice(3);d=DS["b4_"+cond];label="T4 · "+condLabel(cond)+" · 4-base";}
+  }
+  if(d){d=prepDS(d);d._label=label;}
+  return d;
+}
+function fidActive(L){return (ACTIVE_DS&&ACTIVE_DS.k===L)?ACTIVE_DS:null;}
+function empCount(d,a,b){const i=d._idx[a],j=d._idx[b];if(i===undefined||j===undefined)return null;return d.matrix[i][j];}
+function rowTotal(d,o){if(d._tot[o]===undefined){const i=d._idx[o];d._tot[o]=d.matrix[i].reduce((a,b)=>a+b,0);}return d._tot[o];}
+function empUsable(ohs,L){const d=fidActive(L);if(!d)return false;
+  return ohs.every(o=>d._idx[o]!==undefined&&d._idx[rc(o)]!==undefined);}
+// relative propensity of overhang a ligating to end b (correct partner b = rc(a))
+function pairProp(a,b,L){
+  const d=fidActive(L);
+  if(d&&d._idx[a]!==undefined&&d._idx[b]!==undefined){const t=rowTotal(d,a);return t>0?empCount(d,a,b)/t:0;}
+  return crossWeight(a,b);
+}
+function computeSetFidelity(ohs,L){
+  if(empUsable(ohs,L)){
+    const d=fidActive(L);
+    const per=ohs.map(o=>{
+      const corr=empCount(d,o,rc(o));
+      let denom=0;ohs.forEach(o2=>{denom+=empCount(d,o,o2)+empCount(d,o,rc(o2));});
+      return denom>0?corr/denom:0;
+    });
+    return {per,setFid:per.reduce((a,b)=>a*b,1),source:"empirical",label:d._label};
+  }
+  const ends=[];ohs.forEach(o=>{ends.push(o);ends.push(rc(o));});
+  const per=ohs.map(o=>{let denom=0;for(const e of ends)denom+=crossWeight(o,e);return 1/denom;});
+  return {per,setFid:per.reduce((a,b)=>a*b,1),source:"model",label:"sequence model"};
+}
+function fidClassFor(f){return f>=0.90?"good":f>=0.75?"warn":"crit";}
+function fidWordFor(f){return f>=0.97?"excellent":f>=0.90?"good":f>=0.75?"moderate":"poor";}
+
+/* ---------- FASTA / sequence parsing ---------- */
+function parseInput(text){
+  text=text.trim();
+  if(!text)return [];
+  const out=[];
+  if(text.includes(">")){
+    const parts=text.split(/^>/m).filter(x=>x.trim());
+    for(const p of parts){
+      const lines=p.split(/\r?\n/);
+      const name=lines[0].trim()||("Fragment_"+(out.length+1));
+      const seq=clean(lines.slice(1).join(""));
+      if(seq)out.push({name,seq});
+    }
+  }else{
+    const blocks=text.split(/\n\s*\n/).map(b=>clean(b)).filter(b=>b);
+    blocks.forEach((seq,i)=>out.push({name:"Fragment_"+(i+1),seq}));
+  }
+  return out;
+}
+
+/* ---------- nearest-neighbor Tm (SantaLucia 1998 unified) ---------- */
+const NN={AA:[-7.9,-22.2],TT:[-7.9,-22.2],AT:[-7.2,-20.4],TA:[-7.2,-21.3],
+ CA:[-8.5,-22.7],TG:[-8.5,-22.7],GT:[-8.4,-22.4],AC:[-8.4,-22.4],
+ CT:[-7.8,-21.0],AG:[-7.8,-21.0],GA:[-8.2,-22.2],TC:[-8.2,-22.2],
+ CG:[-10.6,-27.2],GC:[-9.8,-24.4],GG:[-8.0,-19.9],CC:[-8.0,-19.9]};
+function tm(seq,naM,concM){
+  seq=seq.toUpperCase();
+  if(seq.length<2||/[^ACGT]/.test(seq))return NaN;
+  let dH=0,dS=0;
+  const init=b=>(b==="G"||b==="C")?[0.1,-2.8]:[2.3,4.1];
+  const a=init(seq[0]),z=init(seq[seq.length-1]);
+  dH+=a[0]+z[0];dS+=a[1]+z[1];
+  for(let i=0;i<seq.length-1;i++){const v=NN[seq.substr(i,2)];dH+=v[0];dS+=v[1];}
+  const R=1.987;
+  dS=dS+0.368*(seq.length-1)*Math.log(naM);
+  return (dH*1000)/(dS+R*Math.log(concM/4))-273.15;
+}
+
+/* ---------- overlap detection ---------- */
+function findOverlap(a,b,minOv,maxOv){
+  const lim=Math.min(maxOv,a.length,b.length);
+  for(let k=lim;k>=minOv;k--){
+    if(a.slice(a.length-k)===b.slice(0,k))return k;
+  }
+  return 0;
+}
+
+/* ---------- overhang set selection ---------- */
+function shuffle(arr){for(let i=arr.length-1;i>0;i--){const j=(Math.random()*(i+1))|0;[arr[i],arr[j]]=[arr[j],arr[i]];}return arr;}
+function buildPool(overlap,L,lenient){
+  const set=new Set(),pool=[];
+  for(let t=0;t<=overlap.length-L;t++){
+    const S=overlap.slice(t,t+L);
+    if(S.includes("N"))continue;
+    if(isPalindrome(S))continue;              // always exclude self-ligating
+    if(!lenient){
+      if(isHomopolymer(S))continue;
+      const gc=gcFrac(S);
+      if(gc===0||gc===1)continue;
+    }
+    if(set.has(S+"@"+t))continue;
+    set.add(S+"@"+t);
+    pool.push({t,S});
+  }
+  return pool;
+}
+function compatible(S,chosen){
+  for(const c of chosen){if(!c)continue;if(c.S===S||rc(c.S)===S)return false;}
+  return true;
+}
+function minDistTo(S,chosen,L){
+  let m=L;
+  for(const c of chosen){if(!c)continue;m=Math.min(m,hamming(S,c.S),hamming(S,rc(c.S)));}
+  return m;
+}
+function globalMin(chosen,L){
+  let m=L;
+  for(let i=0;i<chosen.length;i++)for(let j=i+1;j<chosen.length;j++){
+    m=Math.min(m,hamming(chosen[i].S,chosen[j].S),hamming(chosen[i].S,rc(chosen[j].S)));
+  }
+  return chosen.length<2?L:m;
+}
+function globalSum(chosen){
+  let s=0;
+  for(let i=0;i<chosen.length;i++)for(let j=i+1;j<chosen.length;j++){
+    s+=Math.min(hamming(chosen[i].S,chosen[j].S),hamming(chosen[i].S,rc(chosen[j].S)));
+  }
+  return s;
+}
+function selectOverhangs(overlaps,L){
+  // pools, with lenient fallback per junction if strict is empty
+  const pools=overlaps.map(o=>{let p=buildPool(o,L,false);if(p.length===0)p=buildPool(o,L,true);return p;});
+  const emptyIdx=pools.findIndex(p=>p.length===0);
+  if(emptyIdx>=0)return {error:"junction "+(emptyIdx+1)+" has no usable fusion site (overlap too short or all palindromic)"};
+  const n=pools.length;
+  let best=null,bestFid=-1,bestMin=-1;
+  const restarts=500;
+  for(let r=0;r<restarts;r++){
+    const order=[...Array(n).keys()];
+    order.sort((a,b)=>pools[a].length-pools[b].length);
+    if(r>0)shuffle(order);
+    const chosen=new Array(n).fill(null);
+    let ok=true;
+    for(const j of order){
+      const valid=pools[j].filter(c=>compatible(c.S,chosen));
+      if(valid.length===0){ok=false;break;}
+      shuffle(valid);
+      let pick=null,ps=-Infinity;
+      for(const c of valid){
+        // greedily minimize added cross-ligation to already-chosen (empirical if loaded, else model)
+        let cross=0;for(const o of chosen){if(!o)continue;cross+=pairProp(c.S,o.S,L)+pairProp(c.S,rc(o.S),L)+pairProp(o.S,c.S,L)+pairProp(o.S,rc(c.S),L);}
+        const centerBias=1-Math.abs(gcFrac(c.S)-0.5);
+        const score=-cross*100+centerBias;
+        if(score>ps){ps=score;pick=c;}
+      }
+      chosen[j]=pick;
+    }
+    if(!ok)continue;
+    const ohs=chosen.map(c=>c.S);
+    const fid=computeSetFidelity(ohs,L).setFid;
+    const gm=globalMin(chosen,L);
+    if(fid>bestFid||(fid===bestFid&&gm>bestMin)){bestFid=fid;bestMin=gm;best=chosen.slice();}
+    if(bestFid>=0.999&&bestMin>=L)break;
+  }
+  if(!best)return {error:"could not assign a unique, non-cross-reactive overhang to every junction. Overlaps may be too similar — try a longer min overlap or different fragment boundaries."};
+  return {chosen:best,minDist:bestMin,setFid:bestFid};
+}
+
+/* ---------- primer construction ---------- */
+function spacerBases(n){return "A".repeat(n);}
+function buildPrimer(pad,enz,annealTemplate,L){
+  // returns {full, parts:[{cls,s}...], len}
+  const sp=spacerBases(enz.spacer);
+  const overhang=annealTemplate.slice(0,L);
+  const rest=annealTemplate.slice(L);
+  const parts=[
+    {cls:"s-pad",s:pad},
+    {cls:"s-rec",s:enz.site},
+    {cls:"s-spc",s:sp},
+    {cls:"s-ovh",s:overhang},
+    {cls:"s-ann",s:rest}
+  ];
+  const full=pad+enz.site+sp+annealTemplate;
+  return {full,parts,len:full.length,overhang};
+}
+function annealLength(seq,start,dir,L,minLen,maxLen,naM,concM,targetTm){
+  // dir +1: anneal is seq[start..], dir -1: template is seq[start-len+1..start] then we revcomp outside
+  // we extend until Tm>=target, clamp to available & maxLen, floor at minLen & L
+  const avail = dir>0 ? seq.length-start : start+1;
+  let len=Math.max(minLen,L);
+  len=Math.min(len,avail,maxLen);
+  const tmpl=(p)=> dir>0 ? seq.slice(start,start+p) : seq.slice(start-p+1,start+1);
+  while(len<Math.min(maxLen,avail)){
+    const t=tm(tmpl(len),naM,concM);
+    if(!isNaN(t)&&t>=targetTm)break;
+    len++;
+  }
+  return {len,template:tmpl(len),avail};
+}
+
+/* ---------- internal recognition site scan ---------- */
+function scanSites(seq,site){
+  const hits=[];const rsite=rc(site);
+  let i=seq.indexOf(site);while(i>=0){hits.push({pos:i+1,strand:"+"});i=seq.indexOf(site,i+1);}
+  if(rsite!==site){i=seq.indexOf(rsite);while(i>=0){hits.push({pos:i+1,strand:"−"});i=seq.indexOf(rsite,i+1);}}
+  return hits.sort((a,b)=>a.pos-b.pos);
+}
+
+/* ---------- main ---------- */
+function design(){
+  const frags=parseInput(el("seqIn").value);
+  const resEl=el("results");
+  if(frags.length<2){return showError("Enter at least two fragments.");}
+  const enzName=el("enzyme").value, enz=ENZYMES[enzName], L=enz.ovh;
+  ACTIVE_DS=resolveDataset(enzName,L,el("fidDataset").value);
+  const circular=el("topology").value==="circular";
+  const minOv=+el("minOv").value, minLen=+el("minLen").value, maxLen=+el("maxLen").value;
+  const pad=clean(el("pad").value);
+  const naM=(+el("naConc").value)/1000, concM=(+el("primerConc").value)/1e9;
+  const targetTm=+el("targetTm").value;
+
+  // junctions: pairs (i -> i+1); circular adds (n-1 -> 0)
+  const nJx = circular ? frags.length : frags.length-1;
+  const junctions=[];
+  for(let i=0;i<nJx;i++){
+    const a=frags[i], b=frags[(i+1)%frags.length];
+    const ov=findOverlap(a.seq,b.seq,minOv,Math.max(60,maxLen+L+10));
+    junctions.push({up:i,down:(i+1)%frags.length,ovLen:ov,ovSeq:ov?a.seq.slice(a.seq.length-ov):""});
+  }
+  const badOv=junctions.filter(j=>j.ovLen<minOv);
+  if(badOv.length){
+    const rows=junctions.map(j=>`<tr><td>${frags[j.up].name} → ${frags[j.down].name}</td><td class="num">${j.ovLen||"none"}</td></tr>`).join("");
+    return showError(`No valid overlap (≥ ${minOv} bp) at ${badOv.length} junction(s). Check that fragments are in order, same strand, and share ends.`,
+      `<div class="tbl-wrap" style="margin-top:10px"><table><thead><tr><th>Junction</th><th>Detected overlap (bp)</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  }
+
+  // select overhangs
+  const sel=selectOverhangs(junctions.map(j=>j.ovSeq),L);
+  if(sel.error)return showError("Overhang selection failed: "+sel.error);
+  junctions.forEach((j,i)=>{j.t=sel.chosen[i].t;j.oh=sel.chosen[i].S;});
+  const fidInfo=computeSetFidelity(junctions.map(j=>j.oh),L);
+  junctions.forEach((j,i)=>{j.fid=fidInfo.per[i];});
+
+  // primers per fragment
+  const primers=[]; // {name,dir,parts,full,len,tm,oh,warnShort}
+  const warnings=[];
+  for(let fi=0;fi<frags.length;fi++){
+    const f=frags[fi];
+    // FORWARD primer: from upstream junction (prev -> fi), overhang at prefix of this fragment
+    let fjx=null;
+    if(circular) fjx=junctions[(fi-1+frags.length)%frags.length];
+    else if(fi>0) fjx=junctions[fi-1];
+    if(fjx){
+      const t=fjx.t; // overlap is prefix of this fragment
+      const a=annealLength(f.seq,t,+1,L,minLen,maxLen,naM,concM,targetTm);
+      const p=buildPrimer(pad,enz,a.template,L);
+      const t_m=tm(a.template,naM,concM);
+      primers.push({name:f.name+"_F",dir:"Fwd",...p,tm:t_m,oh:fjx.oh,short:a.len<minLen});
+      if(a.template.slice(0,L)!==fjx.oh)warnings.push("internal: fwd overhang mismatch at "+f.name);
+    }else{
+      // linear terminus: plain annealing primer (no GG site)
+      const a=annealLength(f.seq,0,+1,0,minLen,maxLen,naM,concM,targetTm);
+      primers.push({name:f.name+"_F",dir:"Fwd (terminus)",full:a.template,parts:[{cls:"s-ann",s:a.template}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
+    }
+    // REVERSE primer: from downstream junction (fi -> next), overhang at suffix of this fragment
+    let rjx=null;
+    if(circular) rjx=junctions[fi];
+    else if(fi<frags.length-1) rjx=junctions[fi];
+    if(rjx){
+      const ovStartInFrag=f.seq.length-rjx.ovLen; // overlap start within this fragment
+      const fusionStart=ovStartInFrag+rjx.t;      // abs start of overhang in this fragment (top strand)
+      const fusionEnd=fusionStart+L-1;            // inclusive
+      const a=annealLength(f.seq,fusionEnd,-1,L,minLen,maxLen,naM,concM,targetTm); // extend left from fusionEnd
+      const templateTop=a.template;               // top-strand segment, overhang at its 3' end
+      const annRC=rc(templateTop);                // reverse primer anneals as revcomp
+      const p=buildPrimer(pad,enz,annRC,L);
+      primers.push({name:f.name+"_R",dir:"Rev",...p,tm:tm(templateTop,naM,concM),oh:rc(rjx.oh),short:a.len<minLen});
+      if(annRC.slice(0,L)!==rc(rjx.oh))warnings.push("internal: rev overhang mismatch at "+f.name);
+    }else{
+      const seg=f.seq.slice(Math.max(0,f.seq.length-maxLen));
+      const a=annealLength(f.seq,f.seq.length-1,-1,0,minLen,maxLen,naM,concM,targetTm);
+      primers.push({name:f.name+"_R",dir:"Rev (terminus)",full:rc(a.template),parts:[{cls:"s-ann",s:rc(a.template)}],len:a.template.length,tm:tm(a.template,naM,concM),oh:"—",short:false});
+    }
+  }
+
+  // internal site scan
+  const siteHits=frags.map(f=>({name:f.name,hits:scanSites(f.seq,enz.site)})).filter(x=>x.hits.length);
+
+  render({frags,enz,enzName,L,circular,junctions,primers,siteHits,minDist:sel.minDist,setFid:fidInfo.setFid,fidSource:fidInfo.source,fidLabel:fidInfo.label,naM,concM,targetTm});
+}
+
+/* ---------- rendering ---------- */
+function spanSeq(parts){return parts.map(p=>p.s?`<span class="${p.cls}">${p.s}</span>`:"").join("");}
+function render(d){
+  const {frags,enz,enzName,L,circular,junctions,primers,siteHits,minDist,setFid,fidSource,fidLabel}=d;
+  const fidClass=fidClassFor(setFid);
+  const fidWord=fidWordFor(setFid);
+  const fidPct=(setFid*100).toFixed(1);
+  const emp=fidSource==="empirical";
+  const srcLabel=emp?"empirical":"model";
+
+  // summary
+  let html=`<div class="summary">
+    <div class="stat"><div class="k">Fragments</div><div class="v tabnum">${frags.length}</div></div>
+    <div class="stat"><div class="k">Junctions</div><div class="v tabnum">${junctions.length}</div></div>
+    <div class="stat"><div class="k">Enzyme</div><div class="v">${enzName} <small>${enz.ovh} nt</small></div></div>
+    <div class="stat"><div class="k">Primers</div><div class="v tabnum">${primers.length}</div></div>
+    <div class="stat"><div class="k">Set fidelity</div><div class="v tabnum" style="color:var(--${fidClass})">${fidPct}% <small>${fidWord} · ${srcLabel}</small></div></div>
+    <div class="stat"><div class="k">Min overhang Δ</div><div class="v tabnum">${minDist}<small> nt</small></div></div>
+  </div>`;
+  html+=`<p class="src-note">Fidelity dataset: <b>${fidLabel}</b> — ${emp
+    ? `measured T4 DNA ligase ligation counts (Potapov 2018 / Pryor 2020).`
+    : `empirical data not loaded, using a mismatch-penalty estimate.`} Cross-check sets in the <a href="https://tools.neb.com/~potapov/ligase-fidelity-viewer/" target="_blank" rel="noopener">NEB Ligase Fidelity Viewer</a>.</p>`;
+
+  // alerts
+  if(setFid<0.90) html+=`<div class="alert ${setFid<0.75?'crit':'warn'}"><b>Fidelity ${fidWord} (${fidPct}%).</b> One or more junctions have overhangs too similar to others (min distance ${minDist} nt) and may mis-ligate. Consider shifting fragment boundaries so overlaps are more divergent, or splitting at different points, then re-check against the <a href="https://tools.neb.com/~potapov/ligase-fidelity-viewer/" target="_blank" rel="noopener">NEB Ligase Fidelity Viewer</a>.</div>`;
+  if(siteHits.length){
+    const items=siteHits.map(s=>`${s.name} (${s.hits.map(h=>h.pos+h.strand).join(", ")})`).join("; ");
+    html+=`<div class="alert crit"><b>Internal ${enzName} sites found.</b> <code>${enz.site}</code> occurs inside: ${items}. These will be cut during assembly — domesticate (silently mutate) the site or choose another enzyme.</div>`;
+  }
+  const shortP=primers.filter(p=>p.short);
+  if(shortP.length)html+=`<div class="alert warn"><b>Short annealing.</b> ${shortP.map(p=>p.name).join(", ")} could not reach target T<sub>m</sub> within the fragment — annealing region was clamped.</div>`;
+  if(!siteHits.length&&setFid>=0.90)html+=`<div class="alert ok"><b>Looks clean.</b> Predicted set fidelity ${fidPct}% (${fidWord}); all overhangs unique and non-cross-reactive; no internal ${enzName} sites detected.</div>`;
+
+  // schematic
+  html+=`<div class="sec-title"><h3>Assembly map</h3><span class="pill ${fidClass}">fidelity ${fidPct}%</span></div>`;
+  html+=`<div class="tbl-wrap" style="border:none"><div class="schem">`;
+  for(let i=0;i<frags.length;i++){
+    html+=`<div class="frag-blk"><div class="fn">${frags[i].name}</div><div class="fl">${frags[i].seq.length} bp</div></div>`;
+    const jx = circular ? junctions[i] : (i<junctions.length?junctions[i]:null);
+    if(jx){
+      const target = circular && i===frags.length-1 ? frags[0].name : (frags[i+1]?frags[i+1].name:"");
+      html+=`<div class="jx"><div class="oh">${jx.oh}</div><div class="arrow">▸</div><div class="jl">${i===frags.length-1&&circular?"↺ "+target:""}</div></div>`;
+    }
+  }
+  html+=`</div>`;
+  if(circular)html+=`<div class="circ-note">↺ Circular — the final overhang closes the assembly back to ${frags[0].name}.</div>`;
+  html+=`</div>`;
+
+  // junction table
+  html+=`<div class="sec-title"><h3>Junction overhangs</h3></div><div class="tbl-wrap"><table>
+    <thead><tr><th>#</th><th>Junction</th><th>Overlap (bp)</th><th>Overhang 5′→3′</th><th>Pos in overlap</th><th>GC</th><th>Fidelity</th></tr></thead><tbody>`;
+  junctions.forEach((j,i)=>{
+    const jc=fidClassFor(j.fid);
+    html+=`<tr><td class="num">${i+1}</td><td>${frags[j.up].name} → ${frags[j.down].name}</td>
+      <td class="num">${j.ovLen}</td><td><span class="oh-cell">${j.oh}</span></td>
+      <td class="num">${j.t+1}–${j.t+L}</td><td class="num">${Math.round(gcFrac(j.oh)*100)}%</td>
+      <td class="num" style="color:var(--${jc});font-weight:600">${(j.fid*100).toFixed(1)}%</td></tr>`;
+  });
+  html+=`</tbody></table></div>`;
+
+  // primer table
+  html+=`<div class="sec-title"><h3>Primers</h3><span class="pill good">${primers.length} oligos</span></div>`;
+  html+=`<div class="legend">
+    <span><b class="s-rec">site</b> recognition</span>
+    <span><b class="s-spc">n</b> spacer</span>
+    <span><b class="s-ovh">overhang</b></span>
+    <span><b class="s-ann">anneal</b></span>
+    <span><b class="s-pad">pad</b> 5′ flank</span></div>`;
+  html+=`<div class="tbl-wrap"><table>
+    <thead><tr><th>Name</th><th>Dir</th><th>Sequence 5′→3′</th><th>Len</th><th>T<sub>m</sub></th><th>Overhang</th></tr></thead><tbody>`;
+  primers.forEach(p=>{
+    html+=`<tr><td style="white-space:nowrap;font-weight:600">${p.name}</td>
+      <td style="white-space:nowrap;color:var(--muted)">${p.dir}</td>
+      <td class="seqcell">${spanSeq(p.parts)}</td>
+      <td class="num">${p.len}</td>
+      <td class="num">${isNaN(p.tm)?"—":p.tm.toFixed(1)}</td>
+      <td class="num">${p.oh==="—"?"—":`<span class="oh-cell">${p.oh}</span>`}</td></tr>`;
+  });
+  html+=`</tbody></table></div>`;
+
+  // exports
+  const csv="Name,Direction,Sequence,Length,Tm,Overhang\n"+
+    primers.map(p=>`${p.name},${p.dir},${p.full},${p.len},${isNaN(p.tm)?"":p.tm.toFixed(1)},${p.oh}`).join("\n");
+  html+=`<div class="sec-title"><h3>Order table (CSV)</h3><button class="ghost" id="copyCsv">Copy CSV</button></div>
+    <pre class="csv" id="csvBox">${csv.replace(/</g,"&lt;")}</pre>`;
+
+  const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
+  el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
+  resEl.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+function showError(msg,extra){
+  const resEl=el("results");
+  resEl.innerHTML=`<div class="alert crit"><b>Can't design primers.</b> ${msg}</div>${extra||""}`;
+  resEl.classList.add("show");resEl.scrollIntoView({behavior:"smooth",block:"start"});
+}
+
+/* ---------- utilities / wiring ---------- */
+function el(id){return document.getElementById(id);}
+function toast(m){const t=el("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);}
+function copyText(txt,msg){
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>toast(msg||"Copied")).catch(()=>fallbackCopy(txt,msg));
+  }else fallbackCopy(txt,msg);
+}
+function fallbackCopy(txt,msg){
+  const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();
+  try{document.execCommand("copy");toast(msg||"Copied");}catch(e){toast("Select the text to copy");}
+  document.body.removeChild(ta);
+}
+
+// enzyme dropdown
+(function initEnz(){
+  const sel=el("enzyme");
+  for(const k in ENZYMES){
+    const e=ENZYMES[k];
+    const o=document.createElement("option");o.value=k;
+    o.textContent=`${k}  (${e.site}, ${e.ovh} nt)`;
+    sel.appendChild(o);
+  }
+  sel.value="SapI";
+  const note=()=>{const e=ENZYMES[sel.value];el("enzNote").textContent=`${e.site}(${e.cut}) · ${e.ovh} nt 5′ overhang${e.aka?" · "+e.aka:""}`;};
+  sel.onchange=note;note();
+})();
+
+// theme toggle
+(function initTheme(){
+  let saved=null;try{saved=localStorage.getItem("ggtheme");}catch(e){}
+  if(saved)document.documentElement.setAttribute("data-theme",saved);
+  el("themeBtn").onclick=()=>{
+    const cur=document.documentElement.getAttribute("data-theme");
+    const sysDark=window.matchMedia&&window.matchMedia("(prefers-color-scheme:dark)").matches;
+    const next=cur?(cur==="dark"?"light":"dark"):(sysDark?"light":"dark");
+    document.documentElement.setAttribute("data-theme",next);
+    try{localStorage.setItem("ggtheme",next);}catch(e){}
+  };
+})();
+
+// example data: a 450 bp "plasmid" split into 3 fragments with 50 bp overlaps (circular)
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function exampleFasta(){
+  const rnd=mulberry32(20261116);const b="ACGT";let C="";
+  for(let i=0;i<450;i++)C+=b[(rnd()*4)|0];
+  const f1=C.slice(0,200);
+  const f2=C.slice(150,350);
+  const f3=C.slice(300,450)+C.slice(0,50);
+  return `>Fragment_1\n${f1}\n\n>Fragment_2\n${f2}\n\n>Fragment_3\n${f3}\n`;
+}
+el("exampleBtn").onclick=()=>{el("seqIn").value=exampleFasta();toast("Example loaded (3 fragments)");};
+el("clearBtn").onclick=()=>{el("seqIn").value="";el("results").classList.remove("show");};
+el("runBtn").onclick=design;
+
+// start populated so the first view shows the tool working
+el("seqIn").value=exampleFasta();
+function loadFidelityThenDesign(){
+  if(typeof fetch==="undefined"){design();return;}
+  fetch("gg_fidelity_data.json").then(r=>r.ok?r.json():null)
+    .then(j=>{if(j&&j.datasets)FIDDATA=j;}).catch(()=>{}).finally(()=>design());
+}
+loadFidelityThenDesign();
+</script>
