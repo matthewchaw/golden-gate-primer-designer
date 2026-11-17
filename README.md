@@ -24,7 +24,8 @@ No install, no build step, no backend — it's one HTML file plus a data file.
    binds from cycle one; T<sub>m</sub> is computed with nearest-neighbor thermodynamics.
 4. **Flags problems.** Internal recognition sites (which would be cut during assembly) are
    detected on both strands; low-fidelity sets and clamped (too-short) annealing regions
-   are warned about. A copyable CSV order table is produced.
+   are warned about. A copyable CSV order table is produced, along with a comma-separated
+   **overhang set** list ready to paste into NEB's Ligase Fidelity Viewer.
 
 ## Enzymes
 

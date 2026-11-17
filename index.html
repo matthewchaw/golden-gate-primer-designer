@@ -677,6 +677,12 @@ function render(d){
   });
   html+=`</tbody></table></div>`;
 
+  // overhang set (comma-separated, e.g. for the NEB Ligase Fidelity Viewer)
+  const ohList=junctions.map(j=>j.oh).join(", ");
+  html+=`<div class="sec-title"><h3>Overhang set</h3><button class="ghost" id="copyOh">Copy list</button></div>
+    <pre class="csv" id="ohBox">${ohList}</pre>
+    <p class="src-note" style="margin-top:8px">${junctions.length} overhangs, 5′→3′ — paste into the <a href="https://tools.neb.com/~potapov/ligase-fidelity-viewer/" target="_blank" rel="noopener">NEB Ligase Fidelity Viewer</a> to cross-check this set.</p>`;
+
   // primer table
   html+=`<div class="sec-title"><h3>Primers</h3><span class="pill good">${primers.length} oligos</span></div>`;
   html+=`<div class="legend">
@@ -705,6 +711,7 @@ function render(d){
 
   const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
   el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
+  {const o=el("copyOh");if(o)o.onclick=()=>copyText(ohList,"Overhangs copied");}
   resEl.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
@@ -839,6 +846,12 @@ function renderMulti(d){
     html+=`<tr><td><span class="oh-cell">${k.oh}</span></td><td class="num">${k.len}</td><td class="num">${vs.length>1?`<span class="pill good">shared ×${vs.length}</span>`:"1"}</td><td>${vs.join(", ")}</td></tr>`;});
   html+=`</tbody></table></div>`;
 
+  // overhang set (comma-separated unique overhangs across all variants)
+  const ohListM=keyUse.map(k=>k.oh).join(", ");
+  html+=`<div class="sec-title"><h3>Overhang set</h3><button class="ghost" id="copyOh">Copy list</button></div>
+    <pre class="csv" id="ohBox">${ohListM}</pre>
+    <p class="src-note" style="margin-top:8px">${keyUse.length} unique overhangs across all variants, 5′→3′ — paste into the <a href="https://tools.neb.com/~potapov/ligase-fidelity-viewer/" target="_blank" rel="noopener">NEB Ligase Fidelity Viewer</a> to cross-check.</p>`;
+
   html+=`<div class="sec-title"><h3>Primers (deduplicated)</h3><span class="pill good">${uniqPrimers.length} oligos</span></div>`;
   html+=`<div class="legend">
     <span><b class="s-rec">site</b> recognition</span><span><b class="s-spc">n</b> spacer</span>
@@ -861,6 +874,7 @@ function renderMulti(d){
 
   const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
   el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
+  {const o=el("copyOh");if(o)o.onclick=()=>copyText(ohListM,"Overhangs copied");}
   resEl.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
