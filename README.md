@@ -77,6 +77,18 @@ root) and use the resulting URL. Paste your fragments (FASTA, in assembly order,
 strand), pick the enzyme, and click **Design primers**. A built-in example loads on first
 visit.
 
+## Synthetic fragments (PCR fallback)
+
+Every run also outputs a **"Synthetic fragments (gBlock-ready)"** section: the complete
+double-stranded PCR product for each segment — primer tails, Type IIS site, spacer,
+overhang, and body on both ends. These are exactly the sequences a PCR would produce, so
+if an amplification fails you can order that segment as synthetic DNA (gBlock / gene
+fragment) and the Golden Gate reaction proceeds unchanged. The section gives length and GC
+per fragment and a one-click **FASTA** export; in multi-variant mode the fragments are
+deduplicated across variants with a "Used in" column. (Each synthetic fragment begins with
+its forward primer and ends with the reverse complement of its reverse primer — same
+product, no PCR.)
+
 ## Reusing primers across plasmid variants
 
 If you build several versions of the same plasmid that share most fragments, switch

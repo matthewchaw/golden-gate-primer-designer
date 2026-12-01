@@ -584,6 +584,42 @@ function buildPrimersForVariant(frags,junctions,circular,enz,pad,minLen,maxLen,n
   }
   return {primers};
 }
+/* Full PCR product (gBlock-ready) for each segment: primer tails + Type IIS site +
+   spacer + overhang + body on both ends. Equals revcomp(reverse primer) joined to the
+   forward primer through the native span — order it as synthetic DNA if PCR fails. */
+function buildSyntheticFragments(frags,junctions,circular,enz,pad,L){
+  const spc=spacerBases(enz.spacer), tail=pad+enz.site+spc, rtail=rc(tail);
+  const out=[];
+  for(let fi=0;fi<frags.length;fi++){
+    const f=frags[fi];
+    let fjx=null,rjx=null;
+    if(circular){fjx=junctions[(fi-1+frags.length)%frags.length];rjx=junctions[fi];}
+    else{if(fi>0)fjx=junctions[fi-1];if(fi<frags.length-1)rjx=junctions[fi];}
+    const leftStart=fjx?fjx.t:0;
+    const rightEnd=rjx?((f.seq.length-rjx.ovLen)+rjx.t+L-1):f.seq.length-1;
+    const span=f.seq.slice(leftStart,rightEnd+1);
+    const lo=fjx?L:0, ro=rjx?L:0, big=span.length>=lo+ro;
+    const parts=[];
+    if(fjx)parts.push({cls:"s-pad",s:pad},{cls:"s-rec",s:enz.site},{cls:"s-spc",s:spc});
+    if(lo&&big)parts.push({cls:"s-ovh",s:span.slice(0,lo)});
+    parts.push({cls:"s-ann",s:span.slice(big?lo:0, big?span.length-ro:span.length)});
+    if(ro&&big)parts.push({cls:"s-ovh",s:span.slice(span.length-ro)});
+    if(rjx)parts.push({cls:"s-spc",s:rc(spc)},{cls:"s-rec",s:rc(enz.site)},{cls:"s-pad",s:rc(pad)});
+    const full=(fjx?tail:"")+span+(rjx?rtail:"");
+    out.push({name:f.name,full,parts,len:full.length,gc:Math.round(gcFrac(full)*100)});
+  }
+  return out;
+}
+function syntheticSectionHTML(items,multi){
+  const fasta=items.map(s=>`>${s.name}_gblock${multi&&s.uses?" ["+[...new Set(s.uses)].join(",")+"]":""}\n${s.full}`).join("\n");
+  let h=`<div class="sec-title"><h3>Synthetic fragments (gBlock-ready)</h3><button class="ghost" id="copyFasta">Copy FASTA</button></div>`;
+  h+=`<p class="src-note" style="margin:0 0 12px">Full PCR product for each segment — primer tails + Type IIS site + spacer + overhang + body on both ends. If a PCR fails, order the segment as synthetic DNA instead; the Golden Gate reaction is unchanged. Mind your vendor's length limits.</p>`;
+  h+=`<div class="tbl-wrap"><table><thead><tr><th>Fragment</th><th>Len</th><th>GC</th><th>Full sequence 5′→3′</th>${multi?"<th>Used in</th>":""}</tr></thead><tbody>`;
+  items.forEach(s=>{const vs=s.uses?[...new Set(s.uses)]:null;
+    h+=`<tr><td style="white-space:nowrap;font-weight:600">${s.name}</td><td class="num">${s.len}</td><td class="num">${s.gc}%</td><td class="seqcell">${spanSeq(s.parts)}</td>${multi?`<td>${(vs.length>1?`<span class="pill good">×${vs.length}</span> `:"")+vs.join(", ")}</td>`:""}</tr>`;});
+  h+=`</tbody></table></div><pre class="csv" style="margin-top:10px">${fasta.replace(/</g,"&lt;")}</pre>`;
+  return {html:h,fasta};
+}
 
 /* ---------- single-assembly main ---------- */
 function design(){
@@ -613,14 +649,15 @@ function design(){
   junctions.forEach((j,i)=>{j.fid=fidInfo.per[i];});
 
   const {primers}=buildPrimersForVariant(frags,junctions,circular,enz,pad,minLen,maxLen,naM,concM,targetTm,L);
+  const synth=buildSyntheticFragments(frags,junctions,circular,enz,pad,L);
   const siteHits=frags.map(f=>({name:f.name,hits:scanSites(f.seq,enz.site)})).filter(x=>x.hits.length);
-  render({frags,enz,enzName,L,circular,junctions,primers,siteHits,minDist:sel.minDist,setFid:fidInfo.setFid,fidSource:fidInfo.source,fidLabel:fidInfo.label,naM,concM,targetTm});
+  render({frags,enz,enzName,L,circular,junctions,primers,synth,siteHits,minDist:sel.minDist,setFid:fidInfo.setFid,fidSource:fidInfo.source,fidLabel:fidInfo.label,naM,concM,targetTm});
 }
 
 /* ---------- rendering ---------- */
 function spanSeq(parts){return parts.map(p=>p.s?`<span class="${p.cls}">${p.s}</span>`:"").join("");}
 function render(d){
-  const {frags,enz,enzName,L,circular,junctions,primers,siteHits,minDist,setFid,fidSource,fidLabel}=d;
+  const {frags,enz,enzName,L,circular,junctions,primers,synth,siteHits,minDist,setFid,fidSource,fidLabel}=d;
   const fidClass=fidClassFor(setFid);
   const fidWord=fidWordFor(setFid);
   const fidPct=(setFid*100).toFixed(1);
@@ -709,9 +746,13 @@ function render(d){
   html+=`<div class="sec-title"><h3>Order table (CSV)</h3><button class="ghost" id="copyCsv">Copy CSV</button></div>
     <pre class="csv" id="csvBox">${csv.replace(/</g,"&lt;")}</pre>`;
 
+  const synSec=syntheticSectionHTML(synth,false);
+  html+=synSec.html;
+
   const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
   el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
   {const o=el("copyOh");if(o)o.onclick=()=>copyText(ohList,"Overhangs copied");}
+  {const o=el("copyFasta");if(o)o.onclick=()=>copyText(synSec.fasta,"FASTA copied");}
   resEl.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
@@ -810,10 +851,14 @@ function designMulti(){
   }));
   const uniqPrimers=[...uniq.values()];
   const totalPrimers=variants.reduce((s,v)=>s+v.primers.length,0);
-  renderMulti({variants,enz,enzName,L,keyUse,uniqPrimers,totalPrimers,minFid:sel.minFid});
+  // synthetic fragments, deduplicated across variants
+  const synMap=new Map();
+  variants.forEach(v=>buildSyntheticFragments(v.frags,v.junctions,circular,enz,pad,L).forEach(x=>{if(!synMap.has(x.full))synMap.set(x.full,{...x,uses:[]});synMap.get(x.full).uses.push(v.name);}));
+  const uniqSynth=[...synMap.values()];
+  renderMulti({variants,enz,enzName,L,keyUse,uniqPrimers,totalPrimers,minFid:sel.minFid,uniqSynth});
 }
 function renderMulti(d){
-  const {variants,enz,enzName,keyUse,uniqPrimers,totalPrimers,minFid}=d;
+  const {variants,enz,enzName,keyUse,uniqPrimers,totalPrimers,minFid,uniqSynth}=d;
   const fClass=fidClassFor(minFid),fPct=(minFid*100).toFixed(1);
   const shared=keyUse.filter(k=>new Set(k.variants).size>1).length;
   const reuseSaved=totalPrimers-uniqPrimers.length;
@@ -872,9 +917,13 @@ function renderMulti(d){
     uniqPrimers.map(p=>`${p.name},${p.dir},${p.full},${p.len},${isNaN(p.tm)?"":p.tm.toFixed(1)},${p.oh},${[...new Set(p.uses)].join("|")}`).join("\n");
   html+=`<div class="sec-title"><h3>Order table (CSV)</h3><button class="ghost" id="copyCsv">Copy CSV</button></div><pre class="csv">${csv.replace(/</g,"&lt;")}</pre>`;
 
+  const synSec=syntheticSectionHTML(uniqSynth,true);
+  html+=synSec.html;
+
   const resEl=el("results");resEl.innerHTML=html;resEl.classList.add("show");
   el("copyCsv").onclick=()=>copyText(csv,"CSV copied");
   {const o=el("copyOh");if(o)o.onclick=()=>copyText(ohListM,"Overhangs copied");}
+  {const o=el("copyFasta");if(o)o.onclick=()=>copyText(synSec.fasta,"FASTA copied");}
   resEl.scrollIntoView({behavior:"smooth",block:"start"});
 }
 
